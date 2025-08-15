@@ -82,6 +82,34 @@ class WorkerOptions
     public $maxTime;
 
     /**
+     * The number of parallel workers to spawn.
+     *
+     * @var int
+     */
+    public $workers;
+
+    /**
+     * The timeout for individual worker processes.
+     *
+     * @var int
+     */
+    public $workerTimeout;
+
+    /**
+     * The memory limit for individual worker processes.
+     *
+     * @var int
+     */
+    public $workerMemory;
+
+    /**
+     * The load balancing strategy for job distribution.
+     *
+     * @var string
+     */
+    public $loadBalance;
+
+    /**
      * Create a new worker options instance.
      *
      * @param  string  $name
@@ -95,6 +123,10 @@ class WorkerOptions
      * @param  int  $maxJobs
      * @param  int  $maxTime
      * @param  int  $rest
+     * @param  int  $workers
+     * @param  int  $workerTimeout
+     * @param  int  $workerMemory
+     * @param  string  $loadBalance
      */
     public function __construct(
         $name = 'default',
@@ -108,6 +140,10 @@ class WorkerOptions
         $maxJobs = 0,
         $maxTime = 0,
         $rest = 0,
+        $workers = 1,
+        $workerTimeout = 300,
+        $workerMemory = 128,
+        $loadBalance = 'round-robin',
     ) {
         $this->name = $name;
         $this->backoff = $backoff;
@@ -120,5 +156,9 @@ class WorkerOptions
         $this->stopWhenEmpty = $stopWhenEmpty;
         $this->maxJobs = $maxJobs;
         $this->maxTime = $maxTime;
+        $this->workers = $workers;
+        $this->workerTimeout = $workerTimeout;
+        $this->workerMemory = $workerMemory;
+        $this->loadBalance = $loadBalance;
     }
 }

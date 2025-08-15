@@ -11,6 +11,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobReleasedAfterException;
 use Illuminate\Queue\Worker;
 use Illuminate\Queue\WorkerOptions;
+use Illuminate\Queue\ParallelWorkerManager;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Stringable;
@@ -47,6 +48,10 @@ class WorkCommand extends Command
                             {--rest=0 : Number of seconds to rest between jobs}
                             {--timeout=60 : The number of seconds a child process can run}
                             {--tries=1 : Number of times to attempt a job before logging it failed}
+                            {--workers=1 : The number of parallel workers to spawn}
+                            {--worker-timeout=300 : The timeout for individual worker processes}
+                            {--worker-memory=128 : The memory limit for individual worker processes}
+                            {--load-balance=round-robin : The load balancing strategy (round-robin, queue-based)}
                             {--json : Output the queue worker information as JSON}';
 
     /**
@@ -54,7 +59,7 @@ class WorkCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Start processing jobs on the queue as a daemon';
+    protected $description = 'Start processing jobs on the queue as a daemon (supports parallel workers)';
 
     /**
      * The queue worker instance.
@@ -69,6 +74,13 @@ class WorkCommand extends Command
      * @var \Illuminate\Contracts\Cache\Repository
      */
     protected $cache;
+
+    /**
+     * The parallel worker manager instance.
+     *
+     * @var \Illuminate\Queue\ParallelWorkerManager
+     */
+    protected $parallelManager;
 
     /**
      * Holds the start time of the last processed job, if any.
@@ -89,13 +101,15 @@ class WorkCommand extends Command
      *
      * @param  \Illuminate\Queue\Worker  $worker
      * @param  \Illuminate\Contracts\Cache\Repository  $cache
+     * @param  \Illuminate\Queue\ParallelWorkerManager|null  $parallelManager
      */
-    public function __construct(Worker $worker, Cache $cache)
+    public function __construct(Worker $worker, Cache $cache, ?ParallelWorkerManager $parallelManager = null)
     {
         parent::__construct();
 
         $this->cache = $cache;
         $this->worker = $worker;
+        $this->parallelManager = $parallelManager;
     }
 
     /**
@@ -142,11 +156,22 @@ class WorkCommand extends Command
      */
     protected function runWorker($connection, $queue)
     {
+        $options = $this->gatherWorkerOptions();
+
+        // If multiple workers are requested and not running in "once" mode, use parallel manager
+        if ($options->workers > 1 && ! $this->option('once')) {
+            if (! $this->parallelManager) {
+                $this->parallelManager = new ParallelWorkerManager($this->worker, $this->laravel['events']);
+            }
+            return $this->parallelManager->daemon($connection, $queue, $options);
+        }
+
+        // Use regular worker for single worker or "once" mode
         return $this->worker
             ->setName($this->option('name'))
             ->setCache($this->cache)
             ->{$this->option('once') ? 'runNextJob' : 'daemon'}(
-                $connection, $queue, $this->gatherWorkerOptions()
+                $connection, $queue, $options
             );
     }
 
@@ -168,7 +193,11 @@ class WorkCommand extends Command
             $this->option('stop-when-empty'),
             $this->option('max-jobs'),
             $this->option('max-time'),
-            $this->option('rest')
+            $this->option('rest'),
+            $this->option('workers'),
+            $this->option('worker-timeout'),
+            $this->option('worker-memory'),
+            $this->option('load-balance')
         );
     }
 
